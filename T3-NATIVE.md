@@ -6,7 +6,7 @@ Keep upstream wording wherever it is harness-neutral. Change only what names a C
 
 ## What reaches an agent
 
-`npx skills add mariusflorescu/pstack-t3 -g -a claude-code -a codex` copies each `skills/<name>/` directory into `~/.agents/skills/<name>/` (Codex reads it there) and symlinks `~/.claude/skills/<name>` to it (Claude Code reads it there). Nothing else in this repo reaches an agent: not this file, not `README.md`, not `scripts/`. A skill links only inside its own directory or to a sibling skill (`../<other-skill>/...`). Anything a skill needs at runtime lives under its own `references/`, `playbooks/` or `scripts/`.
+`npx skills add matthewkurtis/pstack-t3 -g -a claude-code -a codex` copies each `skills/<name>/` directory into `~/.agents/skills/<name>/` (Codex reads it there) and symlinks `~/.claude/skills/<name>` to it (Claude Code reads it there). Nothing else in this repo reaches an agent: not this file, not `README.md`, not `scripts/`. A skill links only inside its own directory or to a sibling skill (`../<other-skill>/...`). Anything a skill needs at runtime lives under its own `references/`, `playbooks/` or `scripts/`.
 
 ## Harness facts
 
@@ -60,6 +60,7 @@ A skill that creates or finds skills covers both harnesses, because a T3 project
 
 A subagent is a `delegate_task` child. These defaults replace upstream's `Task` defaults.
 
+- **Worker rules.** Every brief, `delegate_task` or `t3_thread_launch`, opens with `Read <poteto-mode dir>/worker.md before anything else.` (absolute path). A poteto-agent brief puts the `poteto-agent.md` text right after that line.
 - **Spawn.** `delegate_task` with `mode: "async"`, a `title` that names the role and the slice, a `clientRequestId` that is stable across retries of one round and distinct per round, and `target` set from the role (see Model roles). Keep `runtimeMode` inherited. A read-only child gets "read-only: inspect only, no writes, no git commands" in its brief, not a weaker mode, so its MCP tools stay available.
 - **Briefs stand alone.** The child gets only the brief: the goal, absolute file pointers rather than inlined context, constraints, the report format, and whether it may delegate further ("Do not delegate" otherwise).
 - **Wait.** An async child's completion wakes the parent with a notification. End the turn instead of polling. Use `task_status <taskId>` only when the result is needed mid-turn, and `task_cancel` to stop a child.
@@ -71,26 +72,35 @@ A subagent is a `delegate_task` child. These defaults replace upstream's `Task` 
 `/setup-pstack` writes `~/.config/pstack/pstack-models.md`. Skills name that exact path whenever they mention the file. Nothing loads it up front. A skill reads it when it delegates.
 
 ```
+# defaults: 3
 # budget: large (xhigh)
 feature, refactoring: <providerInstanceId>/<model> (<effort>)
 interrogate reviewers: <entry>, <entry>, <entry>
 ```
 
 - An entry is `<providerInstanceId>/<model>` with an optional `(<effort>)`, validated against `orchestrator_capabilities`. A model with no effort option takes no `(<effort>)`. `inherit-parent` (or `auto`) runs the role on the parent thread's model: omit `target`.
-- Pass an entry as `target: {"providerInstanceId": ..., "model": ..., "options": {"<effort option id>": "<effort>"}}`. The effort option id is the one `orchestrator_capabilities` lists for that model (`effort` on Claude, `reasoningEffort` on Codex).
-- The effort ladder is `max` > `xhigh` > `high` > `medium` > `low`. Options outside it (`ultra`, `ultracode`, `ultrathink`) are never chosen by a budget.
-- A role with no line keeps the skill's default. With no file at all, single roles run `inherit-parent`, and a panel role takes the parent model plus the strongest model of each other provider that `orchestrator_capabilities` reports with `canRunChildTask`, up to three entries. Say so in the reply and suggest `/setup-pstack`.
-- Role names stay exactly as upstream: `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`, `hardest tasks`, `how explorer`, `how explainer`, `why investigators`, `why synthesizer`, `reflect tooling`, `reflect judgment, divergent, synthesizer`, `arena runners`, `arena cross-judge pool`, `swarm workers`, `architect runners`, `interrogate reviewers`.
+- Pass an entry as `target: {"providerInstanceId": ..., "model": ..., "options": {"<effort option id>": "<effort>"}}`. The effort option id is the one `orchestrator_capabilities` lists for that model (`effort` on Claude, `reasoningEffort` on Codex, `thinking_level` on Antigravity's Gemini models).
+- The effort ladder is `xhigh` > `high` > `medium` > `low`. No role runs above `xhigh`, so `max`, `ultra`, `ultracode` and `ultrathink` are never chosen. The budgets are `large` (xhigh), `medium` (high) and `small` (medium).
+- Upstream's default slugs become model labels as `orchestrator_capabilities` prints them, never ids: Claude Opus 5.5, Claude Fable 5.2, Gemini 4 Neon. A default resolves to a provider with `canRunChildTask` that lists that model. Upstream's `-fast` Opus slug becomes `fastMode: true` at spawn, not a file field. Fable and Gemini never get fast mode.
+- Defaults: code, prose and judgment on Claude Opus 5.5 (xhigh). `swarm workers` and trivial edits on Claude Opus 5.5 (high). `arena runners` and `interrogate reviewers` on Claude Fable 5.2 (high), Claude Opus 5.5 (high), Gemini 4 Neon (xhigh). `arena cross-judge pool` on Claude Opus 5.5 (high), Gemini 4 Neon (xhigh).
+- A role with no line keeps the skill's default. When no eligible provider lists a default's model (a Codex-only setup, say), a single role runs `inherit-parent`, and a panel seat takes the strongest model of another provider that `orchestrator_capabilities` reports with `canRunChildTask`, up to three entries. Say so in the reply and suggest `/setup-pstack`.
+- Families and vendors. A model's family is its provider's `driverKind`, except that `claude-fable` models are their own family. A vendor is the `driverKind` alone, so Fable counts as Claude for the cross-judge check.
+- Role names stay exactly as upstream: `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`, `arena runners`, `arena cross-judge pool`, `swarm workers`, `interrogate reviewers`. Retired roles (`hardest tasks`, `how explorer`, `how explainer`, `why investigators`, `why synthesizer`, `reflect tooling`, `reflect judgment, divergent, synthesizer`, `architect runners`) are dropped by `/setup-pstack`.
 
 ## Translation table
 
 | Cursor / upstream | T3 |
 |---|---|
 | `Task` tool, "spawn a subagent", `subagent_type`, `run_in_background: true` | `delegate_task` per Delegation. |
-| `subagent_type: "poteto-agent"`, `agents/poteto-agent.md` | The brief opens with the text of `poteto-mode/references/poteto-agent.md`, its `<poteto-mode SKILL.md>` placeholder replaced by the absolute path. Routed skills (`how`, `why`, `interrogate`, `reflect`, `swarm`) keep the briefs they prescribe. |
+| `subagent_type: "poteto-agent"`, `agents/poteto-agent.md` | The brief opens with the text of `poteto-mode/references/poteto-agent.md`, its `<poteto-mode SKILL.md>` placeholder replaced by the absolute path. Routed skills (`interrogate`, `swarm`) keep the briefs they prescribe. |
 | `agents/comment-sicko.md` | `no-comments/references/comment-sicko.md`, pasted verbatim at the top of the child's brief. |
 | `readonly: true`, "readonly strips MCP" | "read-only" in the brief. Mode stays inherited. |
-| Model slugs (`grok-*`, `claude-*-xhigh`, `gpt-*`), "default model X" | The role name ("your `bug-fix` model"), resolved per Model roles. |
+| Model slugs (`grok-*`, `claude-*-xhigh`, `gemini-*`, `gpt-*`), "default model X" | The role name ("your `bug-fix` model"), resolved per Model roles. A default names the model by its `orchestrator_capabilities` label ("Claude Opus 5.5 at `high`"). |
+| A `-fast` slug, "Opus 5.5 always runs its `-fast` slug" | `fastMode: true` on the spawn. |
+| "omit `model` and spawn `generalPurpose`" | Omit `target`. |
+| "kickoff" | The brief. |
+| "Project worker" | A `t3_thread_launch` thread. |
+| `plugins/cache/`, `.cursor/skills/<skill>/` (where `/reflect` edits a copy) | A copy under a new name at `.agents/skills/<new-name>/` with the `.claude/skills/<new-name>` symlink. |
 | `/setup-pstack` rule, `~/.cursor/rules/pstack-models.mdc`, `alwaysApply` | `~/.config/pstack/pstack-models.md`, read on demand. |
 | Resume, message or queue a follow-up on a subagent | A fresh `delegate_task` round. `t3_thread_send` only to a `t3_thread_launch` thread that holds needed state. |
 | Cloud agent, `environment: "cloud"`, cloud VM, background agent | A `delegate_task` child, or a `t3_thread_launch` thread with a worktree `workspaceStrategy` when it needs its own tree or branch. Everything runs on this machine. |
@@ -103,7 +113,7 @@ interrogate reviewers: <entry>, <entry>, <entry>
 | `agent-transcripts/*.jsonl`, `~/.cursor/projects/...` | `t3_thread_search` to find threads (a bounded hint, not an index), `t3_thread_list` (with `includeSubagents`, paged by `cursor`) to enumerate, `t3_thread_read` for a timeline: `view: "activity"` includes tool calls, follow `nextPosition` until `hasMore` is false, and recover a truncated item with `itemId` plus `textOffset`. `t3_thread_list` has no worktree field; `t3_thread_read` returns `thread.worktreePath`. |
 | Cursor restart, "local agents are dead" | Threads, delegated tasks, schedules and PR watches persist across T3 restarts. Reattach with `t3_thread_list`, `task_status` and `list_thread_pull_requests`. |
 | `AskQuestion` | Ask plainly in the thread. Questions pending in other threads: `t3_pending_request_list`, `t3_pending_request_read`, `t3_pending_request_respond`. |
-| Cursor's todo list ("open a todolist") | The harness's task list (Claude Code's task tools, Codex's plan tool). Without one, a checklist file at `~/.local/state/pstack/checklists/<repo>-<branch>.md`. |
+| Cursor's todo list ("open a todolist", "the todolist tool") | The harness's task list (Claude Code's task tools, Codex's plan tool). Without one, a checklist file at `~/.local/state/pstack/checklists/<repo>-<branch>.md`. |
 | `control-ui`, `control-cli` (`cursor-team-kit`) | The project's own verification skill if it has one (see `create-verification-skill`). Otherwise `preview_*` for web UIs (`preview_recording_start` / `preview_recording_stop` for video), `device_*` for iOS and Android simulators, and the shell for CLIs and TUIs. |
 | `deslop` from `cursor-team-kit` | The bundled `deslop` skill (`skills/deslop/`). |
 | `create-skill` (Cursor built-in) | The `skill-creator` skill when installed, otherwise the Authoring-a-skill playbook. |
@@ -122,7 +132,6 @@ interrogate reviewers: <entry>, <entry>, <entry>
 
 - `watch-pr`: the one-shot GitHub merge verdict. No poll loop. `watch_pull_request` waits. A run reads GitHub once and prints the verdict last; `WAITING` (nothing to do until the next wake) exits 5.
 - `worktree-audit.sh`: `--activity <tsv>` supplies the last T3 activity per worktree, built from `t3_thread_list` plus `t3_thread_read` (`worktreePath`, latest run). T3 worktrees live in `~/.t3/worktrees/<project>/`.
-- `check-plan.mjs`: its required markers follow the ported `multi-phase-plan.md`.
 - `bootstrap.ts`, `package.json`, `bun.lock`: unchanged. Bun installs `commander` beside the scripts on first run.
 
 `bun test` and `bun run typecheck` in `skills/poteto-mode/scripts` stay green.

@@ -1,11 +1,13 @@
 # pstack for T3 Code
 
-pstack is an engineering skill library for coding agents. Lauren Tan ([poteto](https://x.com/poteto)) wrote it for Cursor: one mode skill that routes every task to a playbook, principles that ground each decision, and verification strict enough to parallelize with confidence. This repo ships it to [T3 Code](https://github.com/pingdotgg/t3code) as 52 skills that work in Claude Code and Codex threads alike, with every delegation running as a T3 child on the model you picked for that role.
+pstack is an engineering skill library for coding agents. Lauren Tan ([poteto](https://x.com/poteto)) wrote it for Cursor: one mode skill that routes every task to a playbook, principles that ground each decision, and verification strict enough to parallelize with confidence. This repo ships it to [T3 Code](https://github.com/pingdotgg/t3code) as 60 skills that work in Claude Code and Codex threads alike, with every delegation running as a T3 child on the model you picked for that role.
+
+This repo is a fork of [mariusflorescu/pstack-t3](https://github.com/mariusflorescu/pstack-t3), kept in sync with upstream pstack.
 
 ## Install
 
 ```bash
-npx skills add mariusflorescu/pstack-t3 -g -a claude-code -a codex
+npx skills add matthewkurtis/pstack-t3 -g -a claude-code -a codex
 ```
 
 This puts one copy of each skill in `~/.agents/skills/` (Codex reads it there) and a symlink in `~/.claude/skills/` (Claude Code reads it there). Update with `npx skills update -g`. Drop `-g` to install into a single project instead, but install one way or the other, not both: when a skill name exists in both `~/.agents/skills` and a project's `.agents/skills`, Codex resolves neither on `$<name>`.
@@ -14,15 +16,15 @@ You also need `gh` (the only forge pstack uses) and [Bun](https://bun.sh) for th
 
 ## Get started
 
-1. Run `/setup-pstack`. It reads the providers and models T3 offers (`orchestrator_capabilities`), asks for a reasoning budget, and writes `~/.config/pstack/pstack-models.md`: one `role: provider/model (effort)` line per pstack role.
-2. Use `/poteto-mode` for anything that needs rigor. It picks one of 23 playbooks and runs the other skills as the steps need them.
+1. Run `/setup-pstack`. It reads the providers and models T3 offers (`orchestrator_capabilities`), asks for a reasoning budget, and writes `~/.config/pstack/pstack-models.md`: one `role: provider/model (effort)` line per pstack role. Out of the box, code delegates, prose, and judgment run on Claude Opus 5.5 at xhigh, and no role runs above xhigh. Outside a review panel, Claude Fable 5.2 runs only when you name it or after two Opus 5.5 runs of the same brief fail. The default panel is Fable 5.2, Opus 5.5, and Gemini 4 Neon. A default whose model T3 doesn't offer falls back to the parent thread's model, or for a panel seat to the strongest model of another provider, such as Codex.
+2. Use `/poteto-mode` for anything that needs rigor. It picks one of 22 playbooks and runs the other skills as the steps need them.
 3. Stuck, or unsure which skill fits? Ask `/poteto-help`.
 
 Codex threads run every skill as `$<name>` where this README and the skills write `/<name>`.
 
 ## How it works on T3
 
-- **Delegation.** A subagent is a `delegate_task` child with the provider, model and effort of its role. Panel roles spawn one child per entry, so `/interrogate` can put Claude and GPT reviewers on the same diff. Children get only their brief, and their completions wake the parent.
+- **Delegation.** A subagent is a `delegate_task` child with the provider, model and effort of its role. Panel roles spawn one child per entry, so `/interrogate` can put Claude and Gemini reviewers on the same diff. Children get only their brief, and their completions wake the parent.
 - **Worktrees.** A writer that needs its own tree is a `t3_thread_launch` thread with a worktree, one writer per worktree.
 - **PRs.** `gh` opens them, `link_pull_request` registers every layer, and `watch_pull_request` wakes the thread when checks finish, someone comments, or the branch conflicts. `watch-pr` turns each wake into a merge verdict.
 - **Cadence.** Hourly audits and other recurring work run through `schedule_task`.
@@ -41,8 +43,9 @@ Codex threads run every skill as `$<name>` where this README and the skills writ
 | `/setup-pstack` | You want to pick which models pstack uses per role. |
 | `/in-your-own-words` | You want the agent to play back your goal and the problem before it starts. |
 | `/sharpen` | You want a prompt rewritten deeper, not bigger, before you send it. It returns the prompt and doesn't do the task. |
+| `/reframe` | You can't name what you're building, so you want the expert terms for it, words borrowed from neighboring fields, and your description rewritten with them. |
 | `/how` | You want a walkthrough of how a subsystem works. |
-| `/why` | You want to know why something was built this way, from every evidence source your MCP tools reach. |
+| `/why` | You want to know why something was built this way, answered from the commits and PR discussions that shaped it. |
 | `/recall` | You're starting or resuming work and want your recent context rebuilt from your own threads. |
 | `/ketchup` | You want what changed in this chat since your last message, in a few plain sentences and small visuals, with just enough context on each action item to make the call. |
 | `/ketchup-video` | You want a `/ketchup` catch-up as a short silent video of slides, with the waiting calls as text under it. |
